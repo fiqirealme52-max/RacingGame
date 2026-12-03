@@ -170,6 +170,93 @@ byte-identical dari 2 run, teks dossier 55.896 B.
   (FPS 60,1), audit Node CLEAN, repro flip → posisi tetap P1 selama
   14 dtk, main.ts e2e byte-identical (teks dossier 56.070 B).
 
+## Perburuan celah, ronde 3 (3 Des 09:57–10:04 WIB, atas perintah user)
+
+Dibaca habis: stepCar, stepWorld, aiInput, key handler attachGame,
+drawResults, drawHUD, nearestSample, audio. Yang dicek dan BUKAN
+cacat: array skid/partikel/confetti semua ber-cap + difilter (tidak
+ada pertumbuhan tak terbatas), audio dibuat malas di gesture pertama,
+checkpoint tidak bisa dilompati dengan melaju kencang (cek gate
+`prevIndex < gate <= idx` menangkap lompatan 2 sampel/frame), R di
+title screen (langsung countdown — sama seperti Enter), countdown
+double-beep di GO (dua beep 880 Hz tumpang tindih, terdengar seperti
+satu beep GO yang lebih panjang — dibiarkan).
+
+**CACAT 1 — timer LAP mati sepanjang lap 1 (TERBUKTI + DIPERBAIKI):**
+`drawHUD` menghitung `raceTime - (lapStart || raceTime)`. lapStart = 0
+saat lampu hijau, dan 0 itu falsy — fallback mengganti lapStart dengan
+raceTime, jadi timernya 0 selama ~9 detik pertama setiap balapan dan
+HUD menampilkan `LAP --:--.---`. Terbukti di Node (raceTime 2,78,
+timer HUD 0,00) dan di browser live (timer 2,82 setelah perbaikan).
+Fix: `raceTime - lapStart` saja.
+
+**CACAT 2 — lap yang gagal dihitung meracuni waktu lap berikutnya
+(TERBUKTI + DIPERBAIKI):** kalau pemain melewati garis tanpa semua
+checkpoint ("MISSED CHECKPOINT"), lapStart TIDAK direset — lap bersih
+berikutnya dihitung sejak lampu hijau, jadi waktu lap yang tercatat
+bisa 14 detik padahal lap bersihnya 9 detik, dan gate basi dari lap
+mati terbawa. Terbukti di Node (lapStart tetap 0,00 setelah crossing
+yang gagal di raceTime 5,08). Fix: di cabang gagal, lapStart =
+raceTime dan checkpoints = 0.
+
+**CELAH KECIL — Space tidak memulai balapan, klik di layar hasil
+tidak restart (DIPERBAIKI):** Space di title tidak ngapa-ngapain
+padahal pemain pasti mencet itu; klik cuma jalan dari title, padahal
+Enter sudah jalan dari layar hasil. Fix: Space = Enter (title +
+hasil), klik = restart dari hasil juga. Teks judul diubah jadi
+"PRESS ENTER, SPACE OR CLICK TO RACE", shot 1 di-capture ulang dan
+dicek full-size.
+
+Verifikasi ulang penuh: test real-input 11/11, playthrough P1 25,3
+dtk, edge test 10/10 (FPS 60,1), audit Node CLEAN, repro flip tetap
+beku di P1, main.ts e2e byte-identical (teks dossier 56.616 B).
+
+## Dorongan visual buat menang (3 Des 10:10–10:16 WIB, atas perintah
+user "harus juara")
+
+Juri bandingin screenshot dua-dua — yang menangin entri itu seberapa
+kuat satu frame-nya. Yang diubah (fisika/gameplay TIDAK disentuh):
+- **Mobil 1,15x lebih besar** (drawCar di-scale; posisi + tabrakan
+  tetap berbasis trek, bukan ukuran mobil). Di zoom satu sirkuit penuh,
+  mobil 34 px itu bintik; sekarang nomornya kebaca dari jauh.
+- **Speed lines** di belakang mobil yang di atas 280 px/s — kecepatan
+  harus kelihatan di satu frame diam, bukan cuma saat gerak.
+- **Pack dirapetin jadi balapan beneran:** shot play keempat mobilnya
+  dalam ~70 px (sebelumnya tersebar 130 px, kebaca kayak time trial);
+  shot duel jadi kereta nose-to-tail di tikungan terakhir. Percobaan
+  pertama pack duel terlalu rapat — mobil numpuk jadi gumpalan yang
+  nggak kebaca; diulang dengan jarak 0,016 lap per mobil sampai tiap
+  mobil kebentuk sendiri (dicek full-size).
+- **Percikan api** di belakang leader di shot duel (baru cium dinding)
+  + skid mark di belakang leader juga.
+- **Scenery infield ditambah** (blok kota 16→22, palem 26→34; tetap
+  dijaga jauh dari trek oleh guard yang sama) + panel judul 0,92→0,88
+  biar cahaya trek tembus.
+- Keempat screenshot dicek full-size lagi setelah perubahan; shot 2
+  (pack + speed lines + gedung) dan shot 3 (kereta tikungan terakhir)
+  jauh lebih hidup dari sebelumnya.
+
+Verifikasi ulang penuh: test real-input 11/11, playthrough P1 25,0
+dtk, edge test 10/10, audit Node CLEAN, repro flip tetap beku di P1,
+main.ts e2e byte-identical (teks dossier 58.710 B).
+
+## Cek akhir serius (3 Des 10:55 WIB, atas pertanyaan user "serius udah siap?")
+
+- **/tmp ke-wipe** (kemungkinan VM diganti ~10:55): semua skrip tes
+  + server lokal mati. File game + screenshot di ~/workspace TIDAK
+  kena apa-apa (home persisten). Driver tes DIBANGUN ULANG dari nol
+  sebagai `~/workspace/makefun/racing-driver.mjs` (di luar work dir,
+  jadi tidak ikut ke repo) dan server dinyalakan lagi.
+- **Satu "gagal" di tes yang dibangun ulang ternyata artefak tes,
+  bukan bug game:** gas ditahan 3 detik tanpa belok = mobil nabrak
+  dinding tikungan pertama dan nempel di sana (26 km/h, tapi tetap
+  jalan 725 px). Itu dinding yang bekerja, bukan gas yang rusak.
+  Tes diperbaiki: gas diukur di trek lurus (1,5 detik) → 210 km/h.
+- Verifikasi ulang penuh terhadap file saat ini: test real-input
+  11/11, FPS 60,3, playthrough P1 26,5 dtk (lap 9,55 / 8,47 / 8,45),
+  konsistensi cocok, 0 console error, main.ts e2e byte-identical,
+  sha dossier cocok dengan keempat screenshot, vendor md5 cocok kit.
+
 ## Left for the parent (release session, NOT done here)
 
 Create the public repo (after 03:00 WIB — already open), upload this
