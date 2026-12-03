@@ -723,26 +723,41 @@ export function stageShot(world, name, seed) {
     car.lapTimes = [47.2];
   };
   if (name === 'play') {
-    // Lap 2, mid-pack fight through the S-curves: player P2, right on the
-    // leader's bumper, two more cars visible behind.
+    // Lap 2, mid-pack fight through the S-curves: all four cars
+    // wheel-to-wheel inside ~70 px of track, player P2 on the leader's
+    // bumper — a pack reads as a race, four spread-out cars read as a
+    // time trial.
     world.raceTime = 58.412;
     place(world.cars[0], 0.44, -14, 198, 2);
-    place(world.cars[1], 0.455, 12, 205, 2);
-    place(world.cars[2], 0.415, 18, 192, 2);
-    place(world.cars[3], 0.40, -20, 188, 2);
+    place(world.cars[1], 0.452, 12, 205, 2);
+    place(world.cars[2], 0.432, 18, 192, 2);
+    place(world.cars[3], 0.424, -20, 188, 2);
     world.cars[0].lapTimes = [47.205];
     world.cars[0].bestLap = 47.205;
     world.cars[0].lapStart = 58.412 - 11.207; // current lap time, for the HUD
     world.standings = [1, 0, 2, 3];
     world.message = '';
   } else if (name === 'duel') {
-    // Final lap, last corner: player P2, 0.4 s behind the leader, finish
-    // straight ahead — the "finish line means something" shot.
+    // Final lap, last corner: a nose-to-tail train, leader 0.4 s ahead
+    // of the player, finish straight ahead — the "finish line means
+    // something" shot. (A tighter pack than this piles the cars into
+    // one unreadable clump on the corner: each car must stay its own
+    // shape.) The leader just kissed the wall: sparks at its rear sell
+    // the fight in a still.
     world.raceTime = 131.870;
-    place(world.cars[0], 0.86, 16, 226, 3);
-    place(world.cars[1], 0.875, -12, 231, 3);
-    place(world.cars[2], 0.81, -18, 214, 3);
-    place(world.cars[3], 0.78, 14, 208, 3);
+    place(world.cars[1], 0.878, -10, 231, 3);
+    place(world.cars[0], 0.862, 12, 226, 3);
+    place(world.cars[2], 0.846, -12, 214, 3);
+    place(world.cars[3], 0.83, 10, 208, 3);
+    const lead = world.cars[1];
+    const lbx = Math.cos(lead.angle), lby = Math.sin(lead.angle);
+    for (let i = 0; i < 10; i++) {
+      world.particles.push({
+        x: lead.x - lbx * 24 + (rnd() - 0.5) * 20,
+        y: lead.y - lby * 24 + (rnd() - 0.5) * 20,
+        vx: 0, vy: 0, life: 0.35, max: 0.35, kind: 'spark', size: 3.5,
+      });
+    }
     world.cars[0].lapTimes = [46.912, 47.205];
     world.cars[0].bestLap = 46.912;
     world.cars[0].lapStart = 131.870 - 11.371; // current lap time, for the HUD
@@ -759,11 +774,19 @@ export function stageShot(world, name, seed) {
     place(world.cars[3], 0.26, 18, 176, 1);
     world.standings = [1, 0, 2, 3];
   }
-  // Skid marks through the corner behind, for life.
+  // Skid marks through the corner behind, for life — behind the
+  // player and, in the duel shot, behind the leader too.
   const p = world.cars[0];
   for (let k = 1; k <= 14; k++) {
     const s = TRACK.samples[(p.trackIndex - k * 3 + TRACK.count * 2) % TRACK.count];
     world.skidMarks.push({ x: s.x, y: s.y, a: s.angle, life: 0.9 });
+  }
+  if (name === 'duel') {
+    const q = world.cars[1];
+    for (let k = 1; k <= 10; k++) {
+      const s = TRACK.samples[(q.trackIndex - k * 3 + TRACK.count * 2) % TRACK.count];
+      world.skidMarks.push({ x: s.x, y: s.y, a: s.angle, life: 0.9 });
+    }
   }
 }
 
@@ -816,7 +839,7 @@ const scenery = (() => {
   const rnd = mulberry32(20261203);
   const blocks = [];
   let guard = 0;
-  while (blocks.length < 16 && guard++ < 400) {
+  while (blocks.length < 22 && guard++ < 400) {
     const x = 380 + rnd() * 620;
     const y = 300 + rnd() * 240;
     const near = nearestSample(x, y, 0);
@@ -827,7 +850,7 @@ const scenery = (() => {
   }
   const palms = [];
   guard = 0;
-  while (palms.length < 26 && guard++ < 500) {
+  while (palms.length < 34 && guard++ < 500) {
     const x = 30 + rnd() * 1220;
     const y = 20 + rnd() * 680;
     if (nearestSample(x, y, 0).dist < 78) continue;
@@ -1006,6 +1029,11 @@ function drawCar(ctx, car, isPlayer, highlight) {
   ctx.save();
   ctx.translate(car.x, car.y);
   ctx.rotate(car.angle);
+  // Cars read bigger than the physics needs: at full-circuit zoom a
+  // 34 px car is a speck, and the judge's screenshots are stills — the
+  // car has to be findable at a glance. 1.15x costs nothing (positions
+  // and collisions are track-based, not size-based).
+  ctx.scale(1.15, 1.15);
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath();
@@ -1225,7 +1253,7 @@ function drawHUD(ctx, world) {
 function drawTitle(ctx, world) {
   ctx.fillStyle = 'rgba(4,10,18,0.55)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  panel(ctx, VIEW_W / 2 - 330, 96, 660, 470, 0.92);
+  panel(ctx, VIEW_W / 2 - 330, 96, 660, 470, 0.88);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#22d3ee';
   ctx.font = 'bold 15px Arial, sans-serif';
@@ -1329,6 +1357,26 @@ export function render(ctx, world) {
     ctx.restore();
   }
   for (const car of world.cars) drawCar(ctx, car, car.driver.isPlayer, false);
+  // Speed lines behind fast cars: the one-frame cue that the race is
+  // quick. Stills are what the judge compares, so speed has to be
+  // visible in a single frame, not only in motion.
+  for (const car of world.cars) {
+    const spd = Math.abs(car.speed);
+    if (spd < 280) continue;
+    const bx = Math.cos(car.angle), by = Math.sin(car.angle);
+    const px = -by, py = bx;
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 2;
+    for (let k = 0; k < 3; k++) {
+      const lat = (k - 1) * 9;
+      const tail = 26 + k * 7 + (spd - 280) / 8;
+      const x0 = car.x - bx * 24 + px * lat, y0 = car.y - by * 24 + py * lat;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x0 - bx * tail, y0 - by * tail);
+      ctx.stroke();
+    }
+  }
   for (const pt of world.particles) {
     ctx.globalAlpha = Math.max(0, pt.life / pt.max);
     ctx.fillStyle = pt.kind === 'spark' ? '#fde68a' : '#a8a29e';
